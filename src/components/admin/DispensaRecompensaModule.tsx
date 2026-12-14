@@ -5,7 +5,8 @@ import {
   Search, Download, FileSpreadsheet, Printer, AlertCircle,
 } from 'lucide-react';
 import {
-  dispensaCmdoDB, outrasDispensasDB, dispensaAnualDB, dispensaAnual2027DB,
+  dispensaCmdoDB, outrasDispensasDB, dispensaAnualDB,
+  dispensaCmdo2027DB, outrasDispensas2027DB, dispensaAnual2027DB,
   DispensaCmdo, DispensaOutra, DispensaAnual,
 } from '../../data/dispensaRecompensa';
 import { ModulePermission } from '../../types/rbac';
@@ -67,15 +68,15 @@ function pessoaKey(r: { rg: string; nome: string }) {
 }
 
 // Calcula dias de datas isoladas, intervalos (inclusive "09 a 13/01") ou textos como "8 dias".
-function quantidadeNoPeriodo(periodo: string) {
+function quantidadeNoPeriodo(periodo: string, ano: number) {
   const quantidadeInformada = periodo.match(/\b(\d{1,3})\s*dias?\b/i);
   if (quantidadeInformada) return Number(quantidadeInformada[1]);
   const intervalo = periodo.match(/\b(\d{1,2})(?:\/(\d{1,2}))?\s*(?:a|à|-)\s*(\d{1,2})\/(\d{1,2})\b/i);
   if (!intervalo) return /\b\d{1,2}\/\d{1,2}\b/.test(periodo) ? 1 : 0;
   const [, diaInicio, mesInicioInformado, diaFim, mesFim] = intervalo;
   const mesInicio = mesInicioInformado || mesFim;
-  const inicio = new Date(2026, Number(mesInicio) - 1, Number(diaInicio)).getTime();
-  const fim = new Date(2026, Number(mesFim) - 1, Number(diaFim)).getTime();
+  const inicio = new Date(ano, Number(mesInicio) - 1, Number(diaInicio)).getTime();
+  const fim = new Date(ano, Number(mesFim) - 1, Number(diaFim)).getTime();
   const dias = Math.round(Math.abs(fim - inicio) / 86_400_000) + 1;
   return Math.max(dias, 1);
 }
@@ -84,25 +85,25 @@ function quantidadeCmdo(r: DispensaCmdo) {
   return hasCmdo(r) ? 5 : 0;
 }
 
-function quantidadeOutras(r: DispensaOutra) {
+function quantidadeOutras(r: DispensaOutra, ano: number) {
   return getOutrasDispensas(r).reduce((total, d) => total +
-    (d.data ? quantidadeNoPeriodo(d.data) : (d.dopm ? 1 : 0)), 0);
+    (d.data ? quantidadeNoPeriodo(d.data, ano) : (d.dopm ? 1 : 0)), 0);
 }
 
-function quantidadeAnual(r: DispensaAnual) {
+function quantidadeAnual(r: DispensaAnual, ano: number) {
   return r.dispensas.reduce((total, d) => total +
-    (d.data ? quantidadeNoPeriodo(d.data) : (d.dopm ? 1 : 0)), 0);
+    (d.data ? quantidadeNoPeriodo(d.data, ano) : (d.dopm ? 1 : 0)), 0);
 }
 
-function calcularTotais(cmdo: DispensaCmdo[], outras: DispensaOutra[], anual: DispensaAnual[]) {
+function calcularTotais(cmdo: DispensaCmdo[], outras: DispensaOutra[], anual: DispensaAnual[], ano: number) {
   const totais = new Map<string, number>();
   const add = (r: { rg: string; nome: string }, quantidade: number) => {
     const key = pessoaKey(r);
     totais.set(key, (totais.get(key) || 0) + quantidade);
   };
   cmdo.forEach(r => add(r, quantidadeCmdo(r)));
-  outras.forEach(r => add(r, quantidadeOutras(r)));
-  anual.forEach(r => add(r, quantidadeAnual(r)));
+  outras.forEach(r => add(r, quantidadeOutras(r, ano)));
+  anual.forEach(r => add(r, quantidadeAnual(r, ano)));
   return totais;
 }
 
@@ -117,174 +118,116 @@ const HDR_ROWS = [
   [],
 ];
 
-function exportXLSX(
-  cmdo: DispensaCmdo[],
-  outras: DispensaOutra[],
-  anual: DispensaAnual[],
-  anual2027: DispensaAnual[],
-) {
+interface DadosAno {
+  ano: number;
+  cmdo: DispensaCmdo[];
+  outras: DispensaOutra[];
+  anual: DispensaAnual[];
+}
+
+function exportXLSX(anos: DadosAno[]) {
   const wb = XLSX.utils.book_new();
-  const totais = calcularTotais(cmdo, outras, anual);
-  const total = (r: { rg: string; nome: string }) => totais.get(pessoaKey(r)) || 0;
-  const totais2027 = calcularTotais([], [], anual2027);
-  const total2027 = (r: { rg: string; nome: string }) => totais2027.get(pessoaKey(r)) || 0;
 
-  // ── CMDO GERAL sheet
-  const wsCmdo = XLSX.utils.aoa_to_sheet([
-    ...HDR_ROWS,
-    ['Dispensa Recompensa CMDO GERAL'],
-    [],
-    ['Ord', 'Posto/Grad.', 'RG', 'Nome', 'Período', 'DOPM', 'Nº SEI DO ITEM', 'TOTAL ANUAL (LIMITE 15)'],
-    ...cmdo.map(r => [r.ord, r.posto, r.rg, r.nome, r.periodo, r.dopm, r.sei, total(r)]),
-  ]);
-  wsCmdo['!cols'] = [
-    { wch: 5 }, { wch: 12 }, { wch: 8 }, { wch: 36 },
-    { wch: 16 }, { wch: 10 }, { wch: 20 }, { wch: 22 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsCmdo, 'CMDO GERAL');
+  anos.forEach(({ ano, cmdo, outras, anual }) => {
+    const totais = calcularTotais(cmdo, outras, anual, ano);
+    const total = (r: { rg: string; nome: string }) => totais.get(pessoaKey(r)) || 0;
 
-  const wsOutras = XLSX.utils.aoa_to_sheet([
-    ...HDR_ROWS,
-    ['Outras Dispensas'],
-    [],
-    ['Ord', 'Posto/Grad.', 'RG', 'Nome',
-      'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM',
-      'TOTAL ANUAL (LIMITE 15)'],
-    ...outras.map(r => [r.ord, r.posto, r.rg, r.nome,
-      ...getOutrasDispensas(r).flatMap(d => [d.data, d.dopm]), total(r)]),
-  ]);
-  wsOutras['!cols'] = [
-    { wch: 5 }, { wch: 12 }, { wch: 8 }, { wch: 36 },
-    ...Array.from({ length: 5 }, () => [{ wch: 12 }, { wch: 10 }]).flat(), { wch: 22 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsOutras, 'OUTRAS DISPENSAS');
+    const wsCmdo = XLSX.utils.aoa_to_sheet([
+      ...HDR_ROWS,
+      [`Dispensa Recompensa CMDO GERAL — ${ano}`],
+      [],
+      ['Ord', 'Posto/Grad.', 'RG', 'Nome', 'Período', 'DOPM', 'Nº SEI DO ITEM', 'TOTAL ANUAL (LIMITE 15)'],
+      ...cmdo.map(r => [r.ord, r.posto, r.rg, r.nome, r.periodo, r.dopm, r.sei, total(r)]),
+    ]);
+    wsCmdo['!cols'] = [
+      { wch: 5 }, { wch: 12 }, { wch: 8 }, { wch: 36 },
+      { wch: 16 }, { wch: 10 }, { wch: 20 }, { wch: 22 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsCmdo, `CMDO ${ano}`);
 
-  // ── ANUAL 2026 sheet
-  const wsAnual = XLSX.utils.aoa_to_sheet([
-    ...HDR_ROWS,
-    ['Dispensa Recompensa Ano 2026'],
-    [],
-    [
-      'Ord', 'Posto/Grad.', 'RG', 'Nome',
-      'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM',
-      'TOTAL ANUAL (LIMITE 15)',
-    ],
-    ...anual.map(r => [
-      r.ord, r.posto, r.rg, r.nome,
-      ...r.dispensas.flatMap(d => [d.data, d.dopm]), total(r),
-    ]),
-  ]);
-  wsAnual['!cols'] = [
-    { wch: 5 }, { wch: 12 }, { wch: 8 }, { wch: 36 },
-    { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 10 },
-    { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 10 },
-    { wch: 8 }, { wch: 10 }, { wch: 22 },
-  ];
-  XLSX.utils.book_append_sheet(wb, wsAnual, 'ANUAL 2026');
+    const wsOutras = XLSX.utils.aoa_to_sheet([
+      ...HDR_ROWS,
+      [`Outras Dispensas — ${ano}`],
+      [],
+      ['Ord', 'Posto/Grad.', 'RG', 'Nome',
+        'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM',
+        'TOTAL ANUAL (LIMITE 15)'],
+      ...outras.map(r => [r.ord, r.posto, r.rg, r.nome,
+        ...getOutrasDispensas(r).flatMap(d => [d.data, d.dopm]), total(r)]),
+    ]);
+    wsOutras['!cols'] = [
+      { wch: 5 }, { wch: 12 }, { wch: 8 }, { wch: 36 },
+      ...Array.from({ length: 5 }, () => [{ wch: 12 }, { wch: 10 }]).flat(), { wch: 22 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsOutras, `OUTRAS ${ano}`);
 
-  // ── ANUAL 2027 sheet
-  const wsAnual2027 = XLSX.utils.aoa_to_sheet([
-    ...HDR_ROWS,
-    ['Dispensa Recompensa Ano 2027'],
-    [],
-    [
-      'Ord', 'Posto/Grad.', 'RG', 'Nome',
-      'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM',
-      'TOTAL ANUAL (LIMITE 15)',
-    ],
-    ...anual2027.map(r => [
-      r.ord, r.posto, r.rg, r.nome,
-      ...r.dispensas.flatMap(d => [d.data, d.dopm]), total2027(r),
-    ]),
-  ]);
-  wsAnual2027['!cols'] = wsAnual['!cols'];
-  XLSX.utils.book_append_sheet(wb, wsAnual2027, 'ANUAL 2027');
+    const wsAnual = XLSX.utils.aoa_to_sheet([
+      ...HDR_ROWS,
+      [`Dispensa Recompensa Ano ${ano}`],
+      [],
+      [
+        'Ord', 'Posto/Grad.', 'RG', 'Nome',
+        'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM', 'DATA', 'DOPM',
+        'TOTAL ANUAL (LIMITE 15)',
+      ],
+      ...anual.map(r => [
+        r.ord, r.posto, r.rg, r.nome,
+        ...r.dispensas.flatMap(d => [d.data, d.dopm]), total(r),
+      ]),
+    ]);
+    wsAnual['!cols'] = [
+      { wch: 5 }, { wch: 12 }, { wch: 8 }, { wch: 36 },
+      { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 10 },
+      { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 10 },
+      { wch: 8 }, { wch: 10 }, { wch: 22 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsAnual, `ANUAL ${ano}`);
+  });
 
   XLSX.writeFile(wb, 'dispensa_recompensa.xlsx');
 }
 
-function exportPrint(
-  cmdo: DispensaCmdo[],
-  outras: DispensaOutra[],
-  anual: DispensaAnual[],
-  anual2027: DispensaAnual[],
-) {
-  const totais = calcularTotais(cmdo, outras, anual);
-  const total = (r: { rg: string; nome: string }) => totais.get(pessoaKey(r)) || 0;
-  const totais2027 = calcularTotais([], [], anual2027);
-  const total2027 = (r: { rg: string; nome: string }) => totais2027.get(pessoaKey(r)) || 0;
-  const cmdoRows = cmdo.map(r => `
-    <tr>
-      <td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
-      <td>${r.periodo}</td><td>${r.dopm}</td><td>${r.sei}</td><td>${total(r)}/15</td>
-    </tr>`).join('');
+function exportPrint(anos: DadosAno[]) {
+  const secoes = anos.map(({ ano, cmdo, outras, anual }) => {
+    const totais = calcularTotais(cmdo, outras, anual, ano);
+    const total = (r: { rg: string; nome: string }) => totais.get(pessoaKey(r)) || 0;
+    const cmdoRows = cmdo.map(r => `
+      <tr><td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
+      <td>${r.periodo}</td><td>${r.dopm}</td><td>${r.sei}</td><td>${total(r)}/15</td></tr>`).join('');
+    const outrasRows = outras.map(r => `
+      <tr><td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
+      ${getOutrasDispensas(r).map(d => `<td>${d.data}</td><td>${d.dopm}</td>`).join('')}<td>${total(r)}/15</td></tr>`).join('');
+    const anualRows = anual.map(r => `
+      <tr><td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
+      ${r.dispensas.map(d => `<td>${d.data}</td><td>${d.dopm}</td>`).join('')}<td>${total(r)}/15</td></tr>`).join('');
 
-  const anualRows = anual.map(r => `
-    <tr>
-      <td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
-      ${r.dispensas.map(d => `<td>${d.data}</td><td>${d.dopm}</td>`).join('')}<td>${total(r)}/15</td>
-    </tr>`).join('');
-
-  const anual2027Rows = anual2027.map(r => `
-    <tr>
-      <td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
-      ${r.dispensas.map(d => `<td>${d.data}</td><td>${d.dopm}</td>`).join('')}<td>${total2027(r)}/15</td>
-    </tr>`).join('');
-
-  const outrasRows = outras.map(r => `
-    <tr>
-      <td>${r.ord}</td><td>${r.posto}</td><td>${r.rg}</td><td>${r.nome}</td>
-      ${getOutrasDispensas(r).map(d => `<td>${d.data}</td><td>${d.dopm}</td>`).join('')}<td>${total(r)}/15</td>
-    </tr>`).join('');
+    return `
+      <h2>DISPENSA RECOMPENSA — ${ano}</h2>
+      <h3>CMDO GERAL</h3>
+      <table><thead><tr><th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
+        <th>Período</th><th>DOPM</th><th>Nº SEI</th><th>Total anual</th></tr></thead>
+        <tbody>${cmdoRows}</tbody></table>
+      <h3>OUTRAS DISPENSAS</h3>
+      <table><thead><tr><th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
+        ${Array.from({ length: 5 }, () => '<th>Data</th><th>DOPM</th>').join('')}<th>Total anual</th></tr></thead>
+        <tbody>${outrasRows}</tbody></table>
+      <h3>ANUAL</h3>
+      <table><thead><tr><th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
+        ${Array.from({ length: 5 }, () => '<th>Data</th><th>DOPM</th>').join('')}<th>Total anual</th></tr></thead>
+        <tbody>${anualRows}</tbody></table>`;
+  }).join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
     <title>Dispensa Recompensa</title>
     <style>
       body{font-family:Arial;font-size:9px;margin:12px}
-      h2{font-size:11px;margin:16px 0 6px}
+      h2{font-size:11px;margin:16px 0 6px;page-break-before:always}
+      h2:first-of-type{page-break-before:auto}
       h3{font-size:10px;margin:12px 0 4px}
       table{border-collapse:collapse;width:100%;margin-bottom:16px}
       th,td{border:1px solid #bbb;padding:2px 5px}
       th{background:#2d2d2d;color:#fff;text-transform:uppercase;font-size:8px}
-    </style></head><body>
-    <h2>DISPENSA RECOMPENSA — CPE</h2>
-    <h3>CMDO GERAL</h3>
-    <table>
-      <thead><tr>
-        <th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
-        <th>Período</th><th>DOPM</th><th>Nº SEI</th><th>Total anual</th>
-      </tr></thead>
-      <tbody>${cmdoRows}</tbody>
-    </table>
-    <h3>OUTRAS DISPENSAS</h3>
-    <table>
-      <thead><tr>
-        <th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
-        ${Array.from({ length: 5 }, () => '<th>Data</th><th>DOPM</th>').join('')}<th>Total anual</th>
-      </tr></thead>
-      <tbody>${outrasRows}</tbody>
-    </table>
-    <h3>ANUAL 2026</h3>
-    <table>
-      <thead><tr>
-        <th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
-        <th>Data</th><th>DOPM</th><th>Data</th><th>DOPM</th>
-        <th>Data</th><th>DOPM</th><th>Data</th><th>DOPM</th>
-        <th>Data</th><th>DOPM</th><th>Total anual</th>
-      </tr></thead>
-      <tbody>${anualRows}</tbody>
-    </table>
-    <h3>ANUAL 2027</h3>
-    <table>
-      <thead><tr>
-        <th>Ord</th><th>Posto/Grad.</th><th>RG</th><th>Nome</th>
-        <th>Data</th><th>DOPM</th><th>Data</th><th>DOPM</th>
-        <th>Data</th><th>DOPM</th><th>Data</th><th>DOPM</th>
-        <th>Data</th><th>DOPM</th><th>Total anual</th>
-      </tr></thead>
-      <tbody>${anual2027Rows}</tbody>
-    </table>
-  </body></html>`;
+    </style></head><body>${secoes}</body></html>`;
 
   const w = window.open('', '_blank');
   if (w) { w.document.write(html); w.document.close(); w.print(); }
@@ -292,7 +235,8 @@ function exportPrint(
 
 // ── types ─────────────────────────────────────────────────────────────────────
 
-type Tab      = 'cmdo' | 'outras' | 'anual' | 'anual2027';
+type Ano = 2026 | 2027;
+type Tab = 'cmdo' | 'outras' | 'anual';
 type ModalMode = 'view' | 'edit' | 'create';
 
 interface CmdoForm {
@@ -325,6 +269,14 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   const [cmdoData, setCmdoData]   = usePersistentState<DispensaCmdo[]>('cpe-site:dispensa-recompensa:cmdo:v1', dispensaCmdoDB);
   const [outrasData, setOutrasData] = usePersistentState<DispensaOutra[]>('cpe-site:dispensa-recompensa:outras:v1', outrasDispensasDB);
   const [anualData, setAnualData] = usePersistentState<DispensaAnual[]>('cpe-site:dispensa-recompensa:anual:v1', dispensaAnualDB);
+  const [cmdo2027Data, setCmdo2027Data] = usePersistentState<DispensaCmdo[]>(
+    'cpe-site:dispensa-recompensa:cmdo-2027:v1',
+    dispensaCmdo2027DB,
+  );
+  const [outras2027Data, setOutras2027Data] = usePersistentState<DispensaOutra[]>(
+    'cpe-site:dispensa-recompensa:outras-2027:v1',
+    outrasDispensas2027DB,
+  );
   const [anual2027Data, setAnual2027Data] = usePersistentState<DispensaAnual[]>(
     'cpe-site:dispensa-recompensa:anual-2027:v1',
     dispensaAnual2027DB,
@@ -335,6 +287,11 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
     const normalized = normalizeOrd(cmdoData);
     if (JSON.stringify(normalized) !== JSON.stringify(cmdoData)) setCmdoData(normalized);
   }, [cmdoData, setCmdoData]);
+
+  useEffect(() => {
+    const normalized = normalizeOrd(cmdo2027Data);
+    if (JSON.stringify(normalized) !== JSON.stringify(cmdo2027Data)) setCmdo2027Data(normalized);
+  }, [cmdo2027Data, setCmdo2027Data]);
 
   useEffect(() => {
     const normalized = normalizeOrd(anualData);
@@ -354,6 +311,19 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
     }));
     if (JSON.stringify(normalized) !== JSON.stringify(outrasData)) setOutrasData(normalized);
   }, [outrasData, setOutrasData]);
+  useEffect(() => {
+    const normalized = normalizeOrd(outras2027Data.map(item => ({
+      id: item.id,
+      ord: item.ord,
+      posto: item.posto,
+      rg: item.rg,
+      nome: item.nome,
+      dispensas: getOutrasDispensas(item),
+    })));
+    if (JSON.stringify(normalized) !== JSON.stringify(outras2027Data)) setOutras2027Data(normalized);
+  }, [outras2027Data, setOutras2027Data]);
+
+  const [ano, setAno] = useState<Ano>(2026);
   const [tab, setTab]             = useState<Tab>('cmdo');
   const [search, setSearch]       = useState('');
   const [soComDispensa, setSoComDispensa] = useState(false);
@@ -377,13 +347,17 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   const [anualErr,  setAnualErr]    = useState<{ nome?: string }>({});
   const [delAnual,  setDelAnual]    = useState<DispensaAnual | null>(null);
 
-  const anualAtual = tab === 'anual2027' ? anual2027Data : anualData;
-  const setAnualAtual = tab === 'anual2027' ? setAnual2027Data : setAnualData;
+  const cmdoAtual = ano === 2027 ? cmdo2027Data : cmdoData;
+  const setCmdoAtual = ano === 2027 ? setCmdo2027Data : setCmdoData;
+  const outrasAtual = ano === 2027 ? outras2027Data : outrasData;
+  const setOutrasAtual = ano === 2027 ? setOutras2027Data : setOutrasData;
+  const anualAtual = ano === 2027 ? anual2027Data : anualData;
+  const setAnualAtual = ano === 2027 ? setAnual2027Data : setAnualData;
 
   // ── filtered rows
   const filteredCmdo = useMemo(() => {
     const q = search.toLowerCase();
-    return cmdoData.filter(r => {
+    return cmdoAtual.filter(r => {
       if (soComDispensa && !hasCmdo(r)) return false;
       if (!q) return true;
       return (
@@ -392,18 +366,18 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
         r.dopm.toLowerCase().includes(q) || r.sei.includes(q)
       );
     });
-  }, [cmdoData, search, soComDispensa]);
+  }, [cmdoAtual, search, soComDispensa]);
 
   const filteredOutras = useMemo(() => {
     const q = search.toLowerCase();
-    return outrasData.filter(r => {
+    return outrasAtual.filter(r => {
       if (soComDispensa && !hasOutras(r)) return false;
       if (!q) return true;
       return r.nome.toLowerCase().includes(q) || r.posto.toLowerCase().includes(q) ||
         r.rg.includes(q) || getOutrasDispensas(r).some(d => d.data.toLowerCase().includes(q) ||
           d.dopm.toLowerCase().includes(q));
     });
-  }, [outrasData, search, soComDispensa]);
+  }, [outrasAtual, search, soComDispensa]);
 
   const filteredAnual = useMemo(() => {
     const q = search.toLowerCase();
@@ -427,7 +401,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   // ── CMDO GERAL handlers ──────────────────────────────────────────────────
 
   const openCmdoCreate = () => {
-    const nextOrd = Math.max(0, ...cmdoData.map(r => r.ord)) + 1;
+    const nextOrd = Math.max(0, ...cmdoAtual.map(r => r.ord)) + 1;
     setCmdoForm({ ord: nextOrd, posto: '', rg: '', nome: '', periodo: '', dopm: '', sei: '' });
     setCmdoErr({});
     setCmdoModal({ mode: 'create', item: null });
@@ -449,24 +423,24 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
     if (!cmdoForm.nome.trim()) { setCmdoErr({ nome: 'Nome obrigatório' }); return; }
     if (cmdoModal?.mode === 'create') {
       const id = nextId();
-      setCmdoData(d => reorderToOrd([...d, { ...cmdoForm, id }], id));
+      setCmdoAtual(d => reorderToOrd([...d, { ...cmdoForm, id }], id));
     } else if (cmdoModal?.mode === 'edit' && cmdoModal.item) {
       const id = cmdoModal.item.id;
-      setCmdoData(d => reorderToOrd(d.map(r => r.id === id ? { ...cmdoForm, id } : r), id));
+      setCmdoAtual(d => reorderToOrd(d.map(r => r.id === id ? { ...cmdoForm, id } : r), id));
     }
     setCmdoModal(null);
   };
 
   const deleteCmdo = () => {
     if (!delCmdo) return;
-    setCmdoData(d => normalizeOrd(d.filter(r => r.id !== delCmdo.id)));
+    setCmdoAtual(d => normalizeOrd(d.filter(r => r.id !== delCmdo.id)));
     setDelCmdo(null);
   };
 
   // ── OUTRAS DISPENSAS handlers ───────────────────────────────────────────
 
   const openOutrasCreate = () => {
-    const nextOrd = Math.max(0, ...outrasData.map(r => r.ord)) + 1;
+    const nextOrd = Math.max(0, ...outrasAtual.map(r => r.ord)) + 1;
     setOutrasForm({ ord: nextOrd, posto: '', rg: '', nome: '', dispensas: emptyOutrasDisp() });
     setOutrasErr({});
     setOutrasModal({ mode: 'create', item: null });
@@ -483,17 +457,17 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
     const cleaned = { ...outrasForm, dispensas: outrasForm.dispensas.map(d => ({ ...d })) };
     if (outrasModal?.mode === 'create') {
       const id = nextId();
-      setOutrasData(d => reorderToOrd([...d, { ...cleaned, id }], id));
+      setOutrasAtual(d => reorderToOrd([...d, { ...cleaned, id }], id));
     } else if (outrasModal?.mode === 'edit' && outrasModal.item) {
       const id = outrasModal.item.id;
-      setOutrasData(d => reorderToOrd(d.map(r => r.id === id ? { ...cleaned, id } : r), id));
+      setOutrasAtual(d => reorderToOrd(d.map(r => r.id === id ? { ...cleaned, id } : r), id));
     }
     setOutrasModal(null);
   };
 
   const deleteOutras = () => {
     if (!delOutras) return;
-    setOutrasData(d => normalizeOrd(d.filter(r => r.id !== delOutras.id)));
+    setOutrasAtual(d => normalizeOrd(d.filter(r => r.id !== delOutras.id)));
     setDelOutras(null);
   };
 
@@ -554,23 +528,21 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   };
 
   // ── tab badge counts
-  const cmdoComCount  = useMemo(() => cmdoData.filter(hasCmdo).length,  [cmdoData]);
-  const outrasComCount = useMemo(() => outrasData.filter(hasOutras).length, [outrasData]);
-  const anualComCount = useMemo(() => anualData.filter(hasAnual).length, [anualData]);
-  const anual2027ComCount = useMemo(() => anual2027Data.filter(hasAnual).length, [anual2027Data]);
+  const cmdoComCount = useMemo(() => cmdoAtual.filter(hasCmdo).length, [cmdoAtual]);
+  const outrasComCount = useMemo(() => outrasAtual.filter(hasOutras).length, [outrasAtual]);
+  const anualComCount = useMemo(() => anualAtual.filter(hasAnual).length, [anualAtual]);
 
   const totaisPorPessoa = useMemo(
-    () => calcularTotais(cmdoData, outrasData, anualData),
-    [cmdoData, outrasData, anualData],
+    () => calcularTotais(cmdoAtual, outrasAtual, anualAtual, ano),
+    [ano, cmdoAtual, outrasAtual, anualAtual],
   );
-  const totais2027PorPessoa = useMemo(
-    () => calcularTotais([], [], anual2027Data),
-    [anual2027Data],
-  );
+  const dadosAnos = useMemo<DadosAno[]>(() => [
+    { ano: 2026, cmdo: cmdoData, outras: outrasData, anual: anualData },
+    { ano: 2027, cmdo: cmdo2027Data, outras: outras2027Data, anual: anual2027Data },
+  ], [cmdoData, outrasData, anualData, cmdo2027Data, outras2027Data, anual2027Data]);
 
   const totalBadge = (r: { rg: string; nome: string }) => {
-    const totaisAtuais = tab === 'anual2027' ? totais2027PorPessoa : totaisPorPessoa;
-    const total = totaisAtuais.get(pessoaKey(r)) || 0;
+    const total = totaisPorPessoa.get(pessoaKey(r)) || 0;
     const color = total >= 15 ? '#ef4444' : total >= 12 ? '#f59e0b' : 'var(--adm-accent)';
     return <span className="inline-flex rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums"
       style={{ color, borderColor: color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>{total}/15</span>;
@@ -592,7 +564,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
         </button>
         <span style={{ color: 'var(--adm-border)' }} className="hidden sm:block">|</span>
         <h3 className="font-bold text-2xl flex-1" style={{ color: 'var(--adm-text)' }}>
-          Dispensa Recompensa
+          Dispensa Recompensa — {ano}
         </h3>
 
         {/* export */}
@@ -605,12 +577,12 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
           {showExport && (
             <div className="absolute right-0 top-full mt-1 rounded-xl shadow-2xl z-20 w-56 py-1.5 overflow-hidden"
               style={{ background: 'var(--adm-dropdown)', border: '1px solid var(--adm-border)' }}>
-              <button onClick={() => { exportXLSX(cmdoData, outrasData, anualData, anual2027Data); setShowExport(false); }}
+              <button onClick={() => { exportXLSX(dadosAnos); setShowExport(false); }}
                 className="adm-drop-item flex items-center gap-3 w-full px-4 py-3 text-sm transition-colors"
                 style={{ color: 'var(--adm-text)' }}>
                 <FileSpreadsheet size={15} className="text-emerald-400" /> XLSX (todas as abas)
               </button>
-              <button onClick={() => { exportPrint(cmdoData, outrasData, anualData, anual2027Data); setShowExport(false); }}
+              <button onClick={() => { exportPrint(dadosAnos); setShowExport(false); }}
                 className="adm-drop-item flex items-center gap-3 w-full px-4 py-3 text-sm transition-colors"
                 style={{ color: 'var(--adm-text)' }}>
                 <Printer size={15} style={{ color: 'var(--adm-muted)' }} /> Imprimir / PDF
@@ -620,23 +592,40 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
         </div>
 
         {canCreate && (
-          <button onClick={tab === 'anual' || tab === 'anual2027' ? openAnualCreate : tab === 'outras' ? openOutrasCreate : openCmdoCreate}
+          <button onClick={tab === 'anual' ? openAnualCreate : tab === 'outras' ? openOutrasCreate : openCmdoCreate}
             className="flex items-center gap-2 bg-cpe-red hover:bg-cpe-red/80 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors">
             <Plus size={15} /> Novo Registro
           </button>
         )}
       </div>
 
-      {/* tabs */}
+      {/* submódulos por exercício */}
+      <div className="flex flex-wrap items-center gap-2 mb-4 rounded-xl border p-2"
+        style={{ borderColor: 'var(--adm-border)', background: 'var(--adm-input)' }}>
+        <span className="px-2 text-sm font-semibold" style={{ color: 'var(--adm-muted)' }}>Exercício:</span>
+        {([2026, 2027] as Ano[]).map(item => {
+          const active = ano === item;
+          return (
+            <button key={item} onClick={() => { setAno(item); setSearch(''); setSoComDispensa(false); }}
+              className="px-5 py-2 rounded-lg text-sm font-bold border transition-colors"
+              style={{
+                borderColor: active ? 'var(--adm-accent)' : 'var(--adm-border)',
+                color: active ? '#fff' : 'var(--adm-muted)',
+                background: active ? 'var(--adm-accent)' : 'transparent',
+              }}>
+              {item}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* abas do exercício selecionado */}
       <div className="flex flex-wrap gap-2 mb-4">
-        {(['cmdo', 'outras', 'anual', 'anual2027'] as Tab[]).map(t => {
+        {(['cmdo', 'outras', 'anual'] as Tab[]).map(t => {
           const active = tab === t;
-          const label = t === 'cmdo' ? 'CMDO GERAL'
-            : t === 'outras' ? 'OUTRAS DISPENSAS'
-              : t === 'anual' ? 'ANUAL 2026' : 'ANUAL 2027';
+          const label = t === 'cmdo' ? 'CMDO GERAL' : t === 'outras' ? 'OUTRAS DISPENSAS' : 'ANUAL';
           const count = t === 'cmdo' ? cmdoComCount
-            : t === 'outras' ? outrasComCount
-              : t === 'anual' ? anualComCount : anual2027ComCount;
+            : t === 'outras' ? outrasComCount : anualComCount;
           return (
             <button key={t} onClick={() => setTab(t)}
               className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border transition-colors"
@@ -815,8 +804,8 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
         </div>
       )}
 
-      {/* ── ANUAL 2026 / 2027 table ───────────────────────────────────────────── */}
-      {(tab === 'anual' || tab === 'anual2027') && (
+      {/* ── ANUAL table ────────────────────────────────────────────────────────── */}
+      {tab === 'anual' && (
         <div className="flex-1 overflow-auto rounded-xl border" style={{ borderColor: 'var(--adm-border)' }}>
           <table className="w-full text-sm" style={{ minWidth: 680 }}>
             <thead className="sticky top-0 z-10" style={{ background: 'var(--adm-tbl-head)' }}>
@@ -900,9 +889,9 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
 
             <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: 'var(--adm-border)' }}>
               <h4 className="font-bold text-xl" style={{ color: 'var(--adm-text)' }}>
-                {cmdoModal.mode === 'create' ? `Novo Registro — ${tab === 'outras' ? 'OUTRAS DISPENSAS' : 'CMDO GERAL'}`
-                  : cmdoModal.mode === 'edit' ? `Editar — ${tab === 'outras' ? 'OUTRAS DISPENSAS' : 'CMDO GERAL'}`
-                  : `Visualizar — ${tab === 'outras' ? 'OUTRAS DISPENSAS' : 'CMDO GERAL'}`}
+                {cmdoModal.mode === 'create' ? `Novo Registro — CMDO GERAL ${ano}`
+                  : cmdoModal.mode === 'edit' ? `Editar — CMDO GERAL ${ano}`
+                  : `Visualizar — CMDO GERAL ${ano}`}
               </h4>
               <button onClick={() => setCmdoModal(null)} style={{ color: 'var(--adm-muted)' }}><X size={22} /></button>
             </div>
@@ -957,7 +946,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
                 <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>DOPM</label>
                 <input type="text" value={cmdoForm.dopm}
                   onChange={e => changeCmdo('dopm', e.target.value)}
-                  readOnly={cmdoModal.mode === 'view'} placeholder="67/2026 ou CHOA"
+                  readOnly={cmdoModal.mode === 'view'} placeholder={`67/${ano} ou CHOA`}
                   className={inputCls()} style={cmdoModal.mode === 'view' ? roS : fs} />
               </div>
               {/* SEI */}
@@ -965,7 +954,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
                 <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>Nº SEI DO ITEM</label>
                 <input type="text" value={cmdoForm.sei}
                   onChange={e => changeCmdo('sei', e.target.value)}
-                  readOnly={cmdoModal.mode === 'view'} placeholder="202600002000000"
+                  readOnly={cmdoModal.mode === 'view'} placeholder={`${ano}00002000000`}
                   className={inputCls()} style={cmdoModal.mode === 'view' ? roS : fs} />
               </div>
             </div>
@@ -994,9 +983,9 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
             style={{ background: 'var(--adm-modal)', borderColor: 'var(--adm-border)' }}>
             <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: 'var(--adm-border)' }}>
               <h4 className="font-bold text-xl" style={{ color: 'var(--adm-text)' }}>
-                {outrasModal.mode === 'create' ? 'Novo Registro — OUTRAS DISPENSAS'
-                  : outrasModal.mode === 'edit' ? 'Editar — OUTRAS DISPENSAS'
-                  : 'Visualizar — OUTRAS DISPENSAS'}
+                {outrasModal.mode === 'create' ? `Novo Registro — OUTRAS DISPENSAS ${ano}`
+                  : outrasModal.mode === 'edit' ? `Editar — OUTRAS DISPENSAS ${ano}`
+                  : `Visualizar — OUTRAS DISPENSAS ${ano}`}
               </h4>
               <button onClick={() => setOutrasModal(null)} style={{ color: 'var(--adm-muted)' }}><X size={22} /></button>
             </div>
@@ -1048,7 +1037,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
                       <div>
                         <label className="block text-xs mb-1" style={{ color: 'var(--adm-subtle)' }}>DOPM {idx + 1}</label>
                         <input type="text" value={d.dopm} onChange={e => changeOutrasDisp(idx, 'dopm', e.target.value)}
-                          readOnly={outrasModal.mode === 'view'} placeholder="67/2026" className={inputCls()}
+                          readOnly={outrasModal.mode === 'view'} placeholder={`67/${ano}`} className={inputCls()}
                           style={outrasModal.mode === 'view' ? roS : fs} />
                       </div>
                     </div>
@@ -1071,7 +1060,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
         </div>
       )}
 
-      {/* ── ANUAL 2026 / 2027 modal ─────────────────────────────────────────── */}
+      {/* ── ANUAL modal ─────────────────────────────────────────────────────── */}
       {anualModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg rounded-2xl shadow-2xl border"
@@ -1079,9 +1068,9 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
 
             <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: 'var(--adm-border)' }}>
               <h4 className="font-bold text-xl" style={{ color: 'var(--adm-text)' }}>
-                {anualModal.mode === 'create' ? `Novo Registro — ${tab === 'anual2027' ? 'ANUAL 2027' : 'ANUAL 2026'}`
-                  : anualModal.mode === 'edit' ? `Editar — ${tab === 'anual2027' ? 'ANUAL 2027' : 'ANUAL 2026'}`
-                  : `Visualizar — ${tab === 'anual2027' ? 'ANUAL 2027' : 'ANUAL 2026'}`}
+                {anualModal.mode === 'create' ? `Novo Registro — ANUAL ${ano}`
+                  : anualModal.mode === 'edit' ? `Editar — ANUAL ${ano}`
+                  : `Visualizar — ANUAL ${ano}`}
               </h4>
               <button onClick={() => setAnualModal(null)} style={{ color: 'var(--adm-muted)' }}><X size={22} /></button>
             </div>
@@ -1139,7 +1128,7 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
                         <label className="block text-xs mb-1" style={{ color: 'var(--adm-subtle)' }}>DOPM {idx + 1}</label>
                         <input type="text" value={d.dopm}
                           onChange={e => changeAnualDisp(idx, 'dopm', e.target.value)}
-                          readOnly={anualModal.mode === 'view'} placeholder={tab === 'anual2027' ? '31/2027' : '31/2026'}
+                          readOnly={anualModal.mode === 'view'} placeholder={`31/${ano}`}
                           className={inputCls()} style={anualModal.mode === 'view' ? roS : fs} />
                       </div>
                     </div>

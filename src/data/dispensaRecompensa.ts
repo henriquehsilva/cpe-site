@@ -254,3 +254,23 @@ export const dispensaAnual2027DB: DispensaAnual[] = dispensaAnualDB.map(r => ({
   nome: r.nome,
   dispensas: Array.from({ length: 5 }, () => ({ data: '', dopm: '' })),
 }));
+
+export const dispensaCmdo2027DB: DispensaCmdo[] = dispensaCmdoDB.map(r => ({
+  id: r.id.replace('cmdo-', 'cmdo-2027-'),
+  ord: r.ord,
+  posto: r.posto,
+  rg: r.rg,
+  nome: r.nome,
+  periodo: '',
+  dopm: '',
+  sei: '',
+}));
+
+export const outrasDispensas2027DB: DispensaOutra[] = outrasDispensasDB.map(r => ({
+  id: r.id.replace('outras-', 'outras-2027-'),
+  ord: r.ord,
+  posto: r.posto,
+  rg: r.rg,
+  nome: r.nome,
+  dispensas: Array.from({ length: 5 }, () => ({ data: '', dopm: '' })),
+}));
