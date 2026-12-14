@@ -278,15 +278,15 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   const [outrasData, setOutrasData] = usePersistentState<DispensaOutra[]>('cpe-site:dispensa-recompensa:outras:v1', outrasDispensasDB);
   const [anualData, setAnualData] = usePersistentState<DispensaAnual[]>('cpe-site:dispensa-recompensa:anual:v1', dispensaAnualDB);
   const [cmdo2027Data, setCmdo2027Data] = usePersistentState<DispensaCmdo[]>(
-    'cpe-site:dispensa-recompensa:cmdo-2027:v1',
+    'cpe-site:dispensa-recompensa:cmdo-2027:v2',
     dispensaCmdo2027DB,
   );
   const [outras2027Data, setOutras2027Data] = usePersistentState<DispensaOutra[]>(
-    'cpe-site:dispensa-recompensa:outras-2027:v1',
+    'cpe-site:dispensa-recompensa:outras-2027:v2',
     outrasDispensas2027DB,
   );
   const [anual2027Data, setAnual2027Data] = usePersistentState<DispensaAnual[]>(
-    'cpe-site:dispensa-recompensa:anual-2027:v1',
+    'cpe-site:dispensa-recompensa:anual-2027:v2',
     dispensaAnual2027DB,
   );
 
