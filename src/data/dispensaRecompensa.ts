@@ -243,3 +243,14 @@ export const dispensaAnualDB: DispensaAnual[] = [
   a(84, 'SD PM',     '39926', 'Matheus FRANCO de Almeida'),
   a(85, 'SD PM',     '39821', 'Johnatan William de Oliveira RAMALHO'),
 ];
+
+// ── ANUAL 2027 ────────────────────────────────────────────────────────────────
+// Replica a relação nominal de 2026, mas inicia o novo exercício sem lançamentos.
+export const dispensaAnual2027DB: DispensaAnual[] = dispensaAnualDB.map(r => ({
+  id: r.id.replace('anual-', 'anual-2027-'),
+  ord: r.ord,
+  posto: r.posto,
+  rg: r.rg,
+  nome: r.nome,
+  dispensas: Array.from({ length: 5 }, () => ({ data: '', dopm: '' })),
+}));

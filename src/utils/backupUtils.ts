@@ -34,6 +34,7 @@ const MODULES = [
   { label: 'DISPENSA RECOMPENSA — CMDO',          key: 'cpe-site:dispensa-recompensa:cmdo:v1' },
   { label: 'DISPENSA RECOMPENSA — OUTRAS',        key: 'cpe-site:dispensa-recompensa:outras:v1' },
   { label: 'DISPENSA RECOMPENSA — ANUAL',         key: 'cpe-site:dispensa-recompensa:anual:v1' },
+  { label: 'DISPENSA RECOMPENSA — ANUAL 2027',    key: 'cpe-site:dispensa-recompensa:anual-2027:v1' },
   { label: 'MAPA DO EFETIVO',                     key: 'cpe-site:mapa-efetivo:v1' },
   { label: 'ARMAMENTO',                           key: 'cpe-site:armamento:v1' },
   { label: 'VIATURAS',                            key: 'cpe-site:viaturas:v1' },
