@@ -4,7 +4,7 @@ import { auth } from '../firebase';
 import {
   Users, CalendarDays, Cake, PhoneCall, Scale,
   Award, Gift, BookOpen, LogOut, Shield, Palette,
-  Settings, Camera, ArrowLeft, ArrowRightLeft, Crosshair, Car, ClipboardList, Download, ScrollText, TableProperties,
+  Settings, Camera, ArrowLeft, Crosshair, Car, ClipboardList, Download, ScrollText, TableProperties,
 } from 'lucide-react';
 import { downloadBackup } from '../utils/backupUtils';
 import EfetivoModule from './admin/EfetivoModule';
@@ -12,8 +12,6 @@ import MapaEfetivoModule from './admin/MapaEfetivoModule';
 import AgendaAudienciasModule from './admin/AgendaAudienciasModule';
 import AgendaModule from './admin/AgendaModule';
 import DispensaRecompensaModule from './admin/DispensaRecompensaModule';
-import PlanoFeriasModule from './admin/PlanoFeriasModule';
-import EntradaSaidaFeriasModule from './admin/EntradaSaidaFeriasModule';
 import AniversariantesModule from './admin/AniversariantesModule';
 import PlanoChamadaModule from './admin/PlanoChamadaModule';
 import SettingsModule from './admin/SettingsModule';
@@ -34,7 +32,7 @@ interface AdminDashboardProps {
 
 const ALL_MODULES = [
   { id: 'efetivo',            label: 'Efetivo',             icon: Users },
-  { id: 'plano-ferias',       label: 'Plano de Férias',     icon: CalendarDays },  { id: 'entrada-saida-ferias', label: 'Entrada / Saída de Férias', icon: ArrowRightLeft },  { id: 'aniversariantes',    label: 'Aniversariantes',     icon: Cake },
+  { id: 'aniversariantes',    label: 'Aniversariantes',     icon: Cake },
   { id: 'plano-chamada',      label: 'Plano de Chamada',    icon: PhoneCall },
   { id: 'agenda',             label: 'Agenda',              icon: CalendarDays },
   { id: 'agenda-audiencias',  label: 'Agenda Audiências',   icon: Scale },
@@ -291,10 +289,6 @@ const AdminDashboard = ({ onClose }: AdminDashboardProps) => {
           <ViaturasModule onBack={() => setActiveModule(null)} permissions={getModulePermissions('viaturas')} />
         ) : activeModule === 'agenda-audiencias' ? (
           <AgendaAudienciasModule onBack={() => setActiveModule(null)} permissions={getModulePermissions('agenda-audiencias')} />
-        ) : activeModule === 'plano-ferias' ? (
-          <PlanoFeriasModule onBack={() => setActiveModule(null)} permissions={getModulePermissions('plano-ferias')} />
-        ) : activeModule === 'entrada-saida-ferias' ? (
-          <EntradaSaidaFeriasModule onBack={() => setActiveModule(null)} permissions={getModulePermissions('entradaSaidaFerias')} />
         ) : activeModule === 'dispenca-recompensa' ? (
           <DispensaRecompensaModule onBack={() => setActiveModule(null)} permissions={getModulePermissions('dispenca-recompensa')} />
         ) : activeModule === 'carater-geral' ? (
