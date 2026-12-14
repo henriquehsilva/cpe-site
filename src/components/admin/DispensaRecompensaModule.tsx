@@ -254,6 +254,14 @@ interface OutrasForm {
   dispensas: { data: string; dopm: string }[];
 }
 
+interface GeralForm {
+  ano: Ano;
+  ord: number;
+  posto: string;
+  rg: string;
+  nome: string;
+}
+
 interface Props {
   onBack: () => void;
   permissions?: ModulePermission;
@@ -329,6 +337,11 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   const [soComDispensa, setSoComDispensa] = useState(false);
   const [showExport, setShowExport]       = useState(false);
 
+  // ── cadastro geral nas três abas
+  const [geralModal, setGeralModal] = useState(false);
+  const [geralForm, setGeralForm] = useState<GeralForm>({ ano: 2026, ord: 1, posto: '', rg: '', nome: '' });
+  const [geralErr, setGeralErr] = useState<{ nome?: string }>({});
+
   // ── CMDO modal state
   const [cmdoModal, setCmdoModal]   = useState<{ mode: ModalMode; item: DispensaCmdo | null } | null>(null);
   const [cmdoForm, setCmdoForm]     = useState<CmdoForm>({ ord: 0, posto: '', rg: '', nome: '', periodo: '', dopm: '', sei: '' });
@@ -353,6 +366,68 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   const setOutrasAtual = ano === 2027 ? setOutras2027Data : setOutrasData;
   const anualAtual = ano === 2027 ? anual2027Data : anualData;
   const setAnualAtual = ano === 2027 ? setAnual2027Data : setAnualData;
+
+  const dadosDoAno = (exercicio: Ano) => exercicio === 2027
+    ? { cmdo: cmdo2027Data, outras: outras2027Data, anual: anual2027Data }
+    : { cmdo: cmdoData, outras: outrasData, anual: anualData };
+
+  const proximaOrdemGeral = (exercicio: Ano) => {
+    const dados = dadosDoAno(exercicio);
+    return Math.max(0, ...dados.cmdo.map(r => r.ord), ...dados.outras.map(r => r.ord), ...dados.anual.map(r => r.ord)) + 1;
+  };
+
+  const openGeralCreate = () => {
+    setGeralForm({ ano, ord: proximaOrdemGeral(ano), posto: '', rg: '', nome: '' });
+    setGeralErr({});
+    setGeralModal(true);
+  };
+
+  const changeGeralAno = (novoAno: Ano) => {
+    setGeralForm(form => ({ ...form, ano: novoAno, ord: proximaOrdemGeral(novoAno) }));
+  };
+
+  const saveGeral = () => {
+    if (!geralForm.nome.trim()) {
+      setGeralErr({ nome: 'Nome obrigatório' });
+      return;
+    }
+
+    const baseId = nextId();
+    const dadosComuns = {
+      ord: geralForm.ord,
+      posto: geralForm.posto.trim(),
+      rg: geralForm.rg.trim(),
+      nome: geralForm.nome.trim(),
+    };
+    const cmdoItem: DispensaCmdo = {
+      ...dadosComuns,
+      id: `cmdo-${baseId}`,
+      periodo: '',
+      dopm: '',
+      sei: '',
+    };
+    const outrasItem: DispensaOutra = {
+      ...dadosComuns,
+      id: `outras-${baseId}`,
+      dispensas: emptyOutrasDisp(),
+    };
+    const anualItem: DispensaAnual = {
+      ...dadosComuns,
+      id: `anual-${baseId}`,
+      dispensas: emptyDisp(),
+    };
+
+    const setCmdoDestino = geralForm.ano === 2027 ? setCmdo2027Data : setCmdoData;
+    const setOutrasDestino = geralForm.ano === 2027 ? setOutras2027Data : setOutrasData;
+    const setAnualDestino = geralForm.ano === 2027 ? setAnual2027Data : setAnualData;
+    setCmdoDestino(rows => reorderToOrd([...rows, cmdoItem], cmdoItem.id));
+    setOutrasDestino(rows => reorderToOrd([...rows, outrasItem], outrasItem.id));
+    setAnualDestino(rows => reorderToOrd([...rows, anualItem], anualItem.id));
+
+    setAno(geralForm.ano);
+    setSearch('');
+    setGeralModal(false);
+  };
 
   // ── filtered rows
   const filteredCmdo = useMemo(() => {
@@ -400,13 +475,6 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
 
   // ── CMDO GERAL handlers ──────────────────────────────────────────────────
 
-  const openCmdoCreate = () => {
-    const nextOrd = Math.max(0, ...cmdoAtual.map(r => r.ord)) + 1;
-    setCmdoForm({ ord: nextOrd, posto: '', rg: '', nome: '', periodo: '', dopm: '', sei: '' });
-    setCmdoErr({});
-    setCmdoModal({ mode: 'create', item: null });
-  };
-
   const openCmdoView = (r: DispensaCmdo) => {
     setCmdoForm(r);
     setCmdoErr({});
@@ -438,13 +506,6 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   };
 
   // ── OUTRAS DISPENSAS handlers ───────────────────────────────────────────
-
-  const openOutrasCreate = () => {
-    const nextOrd = Math.max(0, ...outrasAtual.map(r => r.ord)) + 1;
-    setOutrasForm({ ord: nextOrd, posto: '', rg: '', nome: '', dispensas: emptyOutrasDisp() });
-    setOutrasErr({});
-    setOutrasModal({ mode: 'create', item: null });
-  };
 
   const openOutras = (r: DispensaOutra, mode: ModalMode) => {
     setOutrasForm({ ...r, dispensas: getOutrasDispensas(r).map(d => ({ ...d })) });
@@ -481,13 +542,6 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
   };
 
   // ── ANUAL 2026 / 2027 handlers ───────────────────────────────────────────
-
-  const openAnualCreate = () => {
-    const nextOrd = Math.max(0, ...anualAtual.map(r => r.ord)) + 1;
-    setAnualForm({ ord: nextOrd, posto: '', rg: '', nome: '', dispensas: emptyDisp() });
-    setAnualErr({});
-    setAnualModal({ mode: 'create', item: null });
-  };
 
   const openAnualView = (r: DispensaAnual) => {
     setAnualForm({ ...r, dispensas: r.dispensas.map(d => ({ ...d })) });
@@ -592,9 +646,9 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
         </div>
 
         {canCreate && (
-          <button onClick={tab === 'anual' ? openAnualCreate : tab === 'outras' ? openOutrasCreate : openCmdoCreate}
+          <button onClick={openGeralCreate}
             className="flex items-center gap-2 bg-cpe-red hover:bg-cpe-red/80 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors">
-            <Plus size={15} /> Novo Registro
+            <Plus size={15} /> Novo Registro Geral
           </button>
         )}
       </div>
@@ -878,6 +932,75 @@ export default function DispensaRecompensaModule({ onBack, permissions }: Props)
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* ── cadastro geral nas três abas ─────────────────────────────────────── */}
+      {geralModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-2xl shadow-2xl border"
+            style={{ background: 'var(--adm-modal)', borderColor: 'var(--adm-border)' }}>
+            <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: 'var(--adm-border)' }}>
+              <div>
+                <h4 className="font-bold text-xl" style={{ color: 'var(--adm-text)' }}>Novo Registro Geral</h4>
+                <p className="text-sm mt-1" style={{ color: 'var(--adm-muted)' }}>
+                  O registro será incluído nas três abas do exercício selecionado.
+                </p>
+              </div>
+              <button onClick={() => setGeralModal(false)} style={{ color: 'var(--adm-muted)' }}><X size={22} /></button>
+            </div>
+
+            <div className="px-6 py-5 grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>Exercício</label>
+                <select value={geralForm.ano} onChange={e => changeGeralAno(Number(e.target.value) as Ano)}
+                  className={inputCls()} style={fs}>
+                  <option value={2026}>2026</option>
+                  <option value={2027}>2027</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>Ord</label>
+                <input type="number" min={1} value={geralForm.ord}
+                  onChange={e => setGeralForm(form => ({ ...form, ord: +e.target.value }))}
+                  className={inputCls()} style={fs} />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>Posto/Grad.</label>
+                <input type="text" value={geralForm.posto}
+                  onChange={e => setGeralForm(form => ({ ...form, posto: e.target.value }))}
+                  placeholder="CB PM" className={inputCls()} style={fs} />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>RG</label>
+                <input type="text" value={geralForm.rg}
+                  onChange={e => setGeralForm(form => ({ ...form, rg: e.target.value }))}
+                  className={inputCls()} style={fs} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--adm-muted)' }}>Nome</label>
+                <input type="text" value={geralForm.nome}
+                  onChange={e => { setGeralForm(form => ({ ...form, nome: e.target.value })); setGeralErr({}); }}
+                  className={inputCls(geralErr.nome)}
+                  style={{ ...fs, ...(geralErr.nome ? { borderColor: '#ef4444' } : {}) }} />
+                {geralErr.nome && (
+                  <p className="text-sm mt-1 text-red-400 flex items-center gap-1"><AlertCircle size={13} /> {geralErr.nome}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 px-6 pb-5">
+              <button onClick={() => setGeralModal(false)}
+                className="px-5 py-2.5 text-base rounded-lg border transition-colors"
+                style={{ borderColor: 'var(--adm-border)', color: 'var(--adm-muted)', background: 'transparent' }}>
+                Cancelar
+              </button>
+              <button onClick={saveGeral}
+                className="flex items-center gap-2 px-5 py-2.5 text-base font-semibold text-white bg-cpe-red hover:bg-cpe-red/80 rounded-lg transition-colors">
+                <Save size={16} /> Criar nas 3 abas
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
