@@ -11,9 +11,7 @@ export type ModuleKey =
   | 'planoChamada'
   | 'agenda'
   | 'agendaAudiencias'
-  | 'medalhas'
   | 'dispencaRecompensa'
-  | 'lesp'
   | 'fotos'
   | 'mapaEfetivo'
   | 'armamento'
@@ -41,9 +39,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   planoChamada: 'Plano de Chamada',
   agenda: 'Agenda',
   agendaAudiencias: 'Agenda Audiências',
-  medalhas: 'Medalhas',
   dispencaRecompensa: 'Dispensa Recompensa',
-  lesp: 'LESP',
   fotos: 'Painel de Fotos',
   mapaEfetivo: 'Mapa do Efetivo',
   armamento: 'Armamento',
@@ -59,9 +55,7 @@ export const MODULE_ID_TO_KEY: Record<string, ModuleKey> = {
   'plano-chamada': 'planoChamada',
   'agenda': 'agenda',
   'agenda-audiencias': 'agendaAudiencias',
-  'medalhas': 'medalhas',
   'dispenca-recompensa': 'dispencaRecompensa',
-  'lesp': 'lesp',
   'fotos': 'fotos',
   'mapa-efetivo': 'mapaEfetivo',
   'armamento': 'armamento',
@@ -84,9 +78,7 @@ export const DEFAULT_PERMISSIONS: UserPermissions = {
   planoChamada: { ...DEFAULT_MODULE_PERMISSION },
   agenda: { ...DEFAULT_MODULE_PERMISSION },
   agendaAudiencias: { ...DEFAULT_MODULE_PERMISSION },
-  medalhas: { ...DEFAULT_MODULE_PERMISSION },
   dispencaRecompensa: { ...DEFAULT_MODULE_PERMISSION },
-  lesp: { ...DEFAULT_MODULE_PERMISSION },
   fotos: { ...DEFAULT_MODULE_PERMISSION },
   mapaEfetivo: { ...DEFAULT_MODULE_PERMISSION },
   armamento: { ...DEFAULT_MODULE_PERMISSION },

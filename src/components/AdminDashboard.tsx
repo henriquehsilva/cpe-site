@@ -3,7 +3,7 @@ import { signOut } from 'firebase/auth';
 import { auth } from '../firebase';
 import {
   Users, CalendarDays, Cake, PhoneCall, Scale,
-  Award, Gift, BookOpen, LogOut, Shield, Palette,
+  Gift, LogOut, Shield, Palette,
   Settings, Camera, ArrowLeft, Crosshair, Car, ClipboardList, Download, ScrollText, TableProperties,
 } from 'lucide-react';
 import { downloadBackup } from '../utils/backupUtils';
@@ -36,9 +36,7 @@ const ALL_MODULES = [
   { id: 'plano-chamada',      label: 'Plano de Chamada',    icon: PhoneCall },
   { id: 'agenda',             label: 'Agenda',              icon: CalendarDays },
   { id: 'agenda-audiencias',  label: 'Agenda Audiências',   icon: Scale },
-  { id: 'medalhas',           label: 'Medalhas',            icon: Award },
   { id: 'dispenca-recompensa',label: 'Dispensa Recompensa', icon: Gift },
-  { id: 'lesp',               label: 'LESP',                icon: BookOpen },
   { id: 'fotos',              label: 'Painel de Fotos',     icon: Camera },
   { id: 'mapa-efetivo',       label: 'Mapa do Efetivo',     icon: CalendarDays },
   { id: 'armamento',          label: 'Armamento',           icon: Crosshair },
